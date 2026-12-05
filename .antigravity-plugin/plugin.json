@@ -1,0 +1,9 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "open-voice-workbench",
+  "displayName": "Open Voice Workbench",
+  "version": "0.1.0",
+  "description": "Generate, transcribe, dub, and clean up audio with local engines.",
+  "license": "MIT",
+  "suggestedPrompts": ["Render a short Hindi audio intro with Open Voice Workbench."]
+}

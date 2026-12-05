@@ -1,0 +1,20 @@
+{
+  "name": "open-voice-workbench-local",
+  "interface": {
+    "displayName": "Open Voice Workbench"
+  },
+  "plugins": [
+    {
+      "name": "open-voice-workbench",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

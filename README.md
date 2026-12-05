@@ -1,0 +1,84 @@
+# Open Voice Workbench
+
+Open Voice Workbench is a free, MIT-licensed audio toolkit for Codex, Claude Code, and Google Antigravity. The core tools run locally with Python, eSpeak NG, and FFmpeg. Optional models add speech recognition, reference-voice synthesis, and voice conversion. There is no ElevenLabs account or API key to configure.
+
+| Workflow | Local implementation |
+| --- | --- |
+| Narration and voice previews | eSpeak NG voices with adjustable rate and pitch |
+| Reference-voice synthesis and speech-to-speech | Chatterbox Multilingual and Voice Conversion |
+| Transcription | whisper.cpp creates plain text and timed SRT |
+| Audio cleanup | FFmpeg reduces steady noise and low-frequency rumble |
+| Timed dubbing | Replacement dialogue from a supplied script, with an optional separate background track |
+| Sound effects | Procedural rain, wind, rumble, chime, and alarm WAVs |
+
+The eSpeak voices sound synthetic. Voice previews use explicit controls. Dubbing takes already translated cues, cleanup targets steady noise, and effects come from the listed presets.
+
+## Run locally
+
+Install Python 3.10 or newer, eSpeak NG, and FFmpeg. On Termux, use `pkg install python espeak ffmpeg`. On Windows, use `python` in place of `python3` if needed and point the MCP client at that executable.
+
+```sh
+python3 run.py status
+python3 run.py tools
+python3 run.py call text_to_speech '{"text":"Welcome to Open Voice Workbench."}'
+python3 run.py call text_to_speech '{"text":"नमस्ते, आपका स्वागत है।","voice":"hi"}'
+python3 run.py call preview_voices '{"text":"Try this voice.","profiles":[{"voice":"en-us","pitch":36},{"voice":"en+f2","rate":150}]}'
+python3 run.py call sound_effect '{"preset":"rain","seconds":6}'
+python3 run.py call dub_audio '{"segments":[{"start_ms":300,"end_ms":2800,"text":"Bienvenue à bord."}],"voice":"fr"}'
+```
+
+Every audio job returns an absolute path. Outputs go to a new folder per job under `${XDG_DATA_HOME:-$HOME/.local/share}/open-voice-workbench`. Set `VOICE_OUTPUT_DIR` to choose a different location, such as a folder shared with your media player. Pass a JSON file through stdin with `python3 run.py call TOOL - < arguments.json`.
+
+## Connect an agent
+
+The bundled plugins launch the same MCP server over stdio. Pass absolute paths for audio inputs in an agent session.
+
+| Client | Local installation |
+| --- | --- |
+| Codex CLI | Run `codex plugin marketplace add "$PWD"` from the checkout, then `codex plugin add open-voice-workbench@open-voice-workbench-local`. Restart the running session. |
+| ChatGPT desktop | Open the checkout as a local project, then select **Open Voice Workbench** from the project's Plugins Directory. The checkout contains a repo marketplace and a portable plugin manifest. |
+| Claude Code | In this directory, run `claude --plugin-dir "$PWD"` to load the plugin in a session. |
+| Google Antigravity | Run `agy plugin validate .` and `agy plugin install .`. Enable the plugin and check `/mcp` in the CLI or the IDE MCP settings. |
+
+Desktop configuration and examples are in the [OpenAI plugin packaging guide](https://developers.openai.com/plugins/build/plugins#install-a-local-plugin-manually), [Claude Code plugin reference](https://code.claude.com/docs/en/plugins/manifest-reference), and [Antigravity plugin guide](https://antigravity.google/docs/build-plugins). ChatGPT web requires a reachable HTTPS MCP endpoint. This repository runs over local stdio and is intended for local clients.
+
+For model calls that take more than a minute, raise the MCP tool timeout in the client. To configure a standalone Codex MCP entry, run `codex mcp add open-voice-workbench -- python3 "$PWD/run.py" mcp` and set `tool_timeout_sec = 1800` under `[mcp_servers.open-voice-workbench]` in Codex's config. Use either the plugin or the standalone entry in a session to avoid duplicate tools. Set model environment variables in the shell that launches the client or in that server's local MCP configuration. Neural tools can take substantially longer on CPU.
+
+## Optional local engines
+
+### Transcription with whisper.cpp
+
+Build or install `whisper-cli` and download a compatible model using the [whisper.cpp instructions](https://github.com/ggml-org/whisper.cpp#quick-start). Choose a multilingual model if you need languages other than English.
+
+The server looks for `whisper-cli` on PATH and also checks `$XDG_CACHE_HOME/open-voice-workbench` (default `~/.cache/open-voice-workbench`) for `whisper-cli` and `ggml-tiny.en.bin`. Use the environment variables to select another binary or model.
+
+```sh
+export VOICE_WHISPER_BIN=/absolute/path/to/whisper-cli
+export VOICE_WHISPER_MODEL=/absolute/path/to/ggml-tiny.en.bin
+python3 run.py call transcribe_audio '{"audio":"/absolute/path/to/recording.wav","language":"en"}'
+```
+
+### Reference-voice synthesis and conversion with Chatterbox
+
+On a machine with supported PyTorch builds, create a separate Python 3.11 environment and install [Chatterbox](https://github.com/resemble-ai/chatterbox). This project does not require PyTorch for the core tools.
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install chatterbox-tts==0.1.7
+.venv/bin/python -c 'from chatterbox.mtl_tts import ChatterboxMultilingualTTS; ChatterboxMultilingualTTS.from_pretrained(device="cpu")'
+.venv/bin/python -c 'from chatterbox.vc import ChatterboxVC; ChatterboxVC.from_pretrained(device="cpu")'
+export VOICE_CHATTERBOX_PYTHON="$PWD/.venv/bin/python"
+python3 run.py call voice_clone '{"text":"This is a local voice test.","reference":"/absolute/path/to/voice.wav","authorized":true}'
+python3 run.py call voice_convert '{"audio":"/absolute/path/to/dialogue.wav","reference":"/absolute/path/to/voice.wav","authorized":true}'
+```
+
+The setup commands above fetch the weights. The worker uses the cached weights offline by default. Set `VOICE_CHATTERBOX_DEVICE` to override automatic CUDA/CPU selection. Use a clean recording of a speaker who authorized the use and set `authorized` accordingly. Chatterbox applies its own audio watermark. Native Chatterbox execution on Android/Termux has not been verified.
+
+## Design reference
+
+[Reverse Engineer Anything](https://github.com/morluto/rea) v7.0.0 inspected the [public ElevenLabs OpenAPI document](https://api.elevenlabs.io/openapi.json) offline. The inventory found 583 declared operations in the inspected snapshot. The speech, voice preview, voice enrollment, audio conversion, transcription, dubbing, isolation, and sound generation declarations provided the workflow map. The MCP schemas and engine implementations in this repository were written independently. The repository license covers this project's code. eSpeak NG, FFmpeg, whisper.cpp, Chatterbox, and downloaded weights retain their upstream terms.
+
+```sh
+curl -fL https://api.elevenlabs.io/openapi.json -o /tmp/elevenlabs-openapi.json
+npx --yes --package=rea-agents@7.0.0 rea inspect-api-contract /tmp/elevenlabs-openapi.json --detail complete --json
+```

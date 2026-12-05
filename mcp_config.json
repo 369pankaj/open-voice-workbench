@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "open-voice-workbench": {
+      "command": "python3",
+      "args": ["${PLUGIN_ROOT}/run.py", "mcp"],
+      "timeoutSeconds": 1800
+    }
+  }
+}
