@@ -91,6 +91,7 @@ def main():
     commands.add_parser("mcp", help="Start the MCP stdio server")
     commands.add_parser("status", help="Show available local engines")
     commands.add_parser("tools", help="Show tool names and argument schemas")
+    commands.add_parser("setup-bengali", help="Download the licensed Bengali model files")
     invoke = commands.add_parser("call", help="Run one tool and print the output as JSON")
     invoke.add_argument("name", choices=tools.TOOLS)
     invoke.add_argument("arguments", nargs="?", default="{}", help="JSON object or '-' for stdin")
@@ -103,6 +104,9 @@ def main():
             result = tools.call("audio_status", {})
         elif args.command == "tools":
             result = tools.describe()
+        elif args.command == "setup-bengali":
+            from . import bengali_models
+            result = bengali_models.install()
         else:
             arguments = json.load(sys.stdin) if args.arguments == "-" else json.loads(args.arguments)
             result = tools.call(args.name, arguments)

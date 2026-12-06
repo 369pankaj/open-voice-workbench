@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import wave
 
 
@@ -34,15 +35,20 @@ def run(command, *, speech=None, timeout=300):
 def settings():
     kokoro = kokoro_model()
     studio = kokoro_model(studio=True)
+    bengali = bengali_model_root()
     return {
         "espeak": shutil.which("espeak-ng") or shutil.which("espeak"),
         "ffmpeg": shutil.which("ffmpeg"),
         "whisper": shutil.which(whisper_bin()),
         "whisper_model": whisper_model(),
         "chatterbox_python": os.getenv("VOICE_CHATTERBOX_PYTHON"),
-        "kokoro": shutil.which(kokoro_bin()),
+        "kokoro": shutil.which(sherpa_tts_bin()),
         "kokoro_model": str(kokoro) if kokoro.is_dir() else None,
         "kokoro_studio_model": str(studio) if (studio / "model.onnx").is_file() else None,
+        "bengali_models": {
+            path.name: str(path) for path in (bengali / "male", bengali / "female")
+            if (path / "model.onnx").is_file() and (path / "tokens.txt").is_file()
+        },
         "output_directory": str(output_root()),
     }
 
@@ -146,9 +152,18 @@ KOKORO_STUDIO_FILTERS = {
         "equalizer=f=1700:t=q:w=0.85:g=2.5,highshelf=f=4200:t=q:w=0.7:g=-8.5,lowpass=f=8750"
     ),
 }
+BENGALI_VOICES = {
+    "bn_narrator": ("male", "highpass=f=72,highshelf=f=4900:t=q:w=0.7:g=-3.2"),
+    "bn_storyteller": ("female", "highpass=f=80,highshelf=f=4550:t=q:w=0.7:g=-4.4"),
+    "bn_orb": (
+        "male",
+        "highpass=f=220,lowpass=f=4400,tremolo=f=64:d=0.12,"
+        "aecho=0.85:0.80:8.5|68|145|230:0.12|0.22|0.10|0.04",
+    ),
+}
 
 
-def kokoro_bin():
+def sherpa_tts_bin():
     return (os.getenv("VOICE_SHERPA_TTS_BIN") or cached("kokoro/runtime/bin/sherpa-onnx-offline-tts")
             or "sherpa-onnx-offline-tts")
 
@@ -162,11 +177,55 @@ def kokoro_model(*, studio=False):
     return Path(os.getenv("VOICE_KOKORO_STUDIO_MODEL", default)).expanduser().resolve()
 
 
+def bengali_model_root():
+    return Path(os.getenv("VOICE_BENGALI_MODELS", cache_root() / "bengali")).expanduser().resolve()
+
+
+def finish_studio_speech(raw, output, filters):
+    ffmpeg(*media(raw), "-af",
+           f"{filters},acompressor=threshold=0.12:ratio=1.5:attack=16:release=105:makeup=1.06,"
+           "alimiter=limit=0.84:level=0:latency=1",
+           "-ar", 48000, "-c:a", "pcm_s24le", output)
+    raw.unlink()
+
+
+def neural_speech(text, voice="am_michael", speed=None):
+    if voice in BENGALI_VOICES:
+        return bengali_speech(text, voice, speed)
+    return kokoro_speech(text, voice, speed)
+
+
+def bengali_speech(text, voice, speed):
+    speaker, filters = BENGALI_VOICES[voice]
+    model = bengali_model_root() / speaker
+    weights, tokens = model / "model.onnx", model / "tokens.txt"
+    if not weights.is_file() or not tokens.is_file():
+        raise ValueError(f"Bengali model files are missing in {model}. Run python3 run.py setup-bengali.")
+    punctuation = str.maketrans({"“": '"', "”": '"', "’": "'", "—": "-", "–": "-", "…": "...",
+                                 "\u200c": "", "\u200d": ""})
+    text = unicodedata.normalize("NFC", " ".join(text.split()).translate(punctuation))
+    text = re.sub(r"\bAI\b", "এআই", text, flags=re.IGNORECASE)
+    allowed = {line.rpartition(" ")[0] for line in tokens.read_text(encoding="utf-8").splitlines()}
+    if not any("অ" <= char <= "হ" for char in text) or any(char not in allowed for char in text):
+        raise ValueError("Enter Bengali script. Spell out numbers and foreign words in Bengali.")
+    if speed is None:
+        speed = 1.08 if voice == "bn_orb" else 0.96
+    with job() as folder:
+        raw, output = folder / "unprocessed.wav", folder / f"{voice}.wav"
+        run([executable(sherpa_tts_bin()), "--debug=false", "--num-threads=2",
+             f"--vits-model={weights}", f"--vits-tokens={tokens}",
+             f"--speed={speed}", f"--output-filename={raw}", "--", text])
+        if not raw.is_file() or raw.stat().st_size <= 44:
+            raise ValueError("The Bengali model did not produce speech for this text.")
+        finish_studio_speech(raw, output, filters)
+        return result(audio=output)
+
+
 def kokoro_speech(text, voice="am_michael", speed=None):
     text = text.strip()
     if not text:
         raise ValueError("Enter text to synthesize.")
-    binary = executable(kokoro_bin())
+    binary = executable(sherpa_tts_bin())
     filters = KOKORO_STUDIO_FILTERS.get(voice)
     model = kokoro_model(studio=filters is not None)
     weights = model / "model.onnx"
@@ -192,11 +251,7 @@ def kokoro_speech(text, voice="am_michael", speed=None):
         if not raw.is_file() or raw.stat().st_size <= 44:
             raise ValueError("Kokoro did not produce speech for this text.")
         if filters:
-            ffmpeg(*media(raw), "-af",
-                   f"{filters},acompressor=threshold=0.12:ratio=1.5:attack=16:release=105:makeup=1.06,"
-                   "alimiter=limit=0.84:level=0:latency=1",
-                   "-ar", 48000, "-c:a", "pcm_s24le", output)
-            raw.unlink()
+            finish_studio_speech(raw, output, filters)
         return result(audio=output)
 
 

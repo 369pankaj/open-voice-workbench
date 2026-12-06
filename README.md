@@ -4,7 +4,7 @@ Open Voice Workbench is a free, MIT-licensed audio toolkit for Codex, Claude Cod
 
 | Workflow | Local implementation |
 | --- | --- |
-| Narration and voice previews | Offline Kokoro neural voices for English, plus eSpeak NG with adjustable rate and pitch |
+| Narration and voice previews | Offline Kokoro neural voices for English, SYSPIN VITS voices for Bengali, and eSpeak NG with adjustable rate and pitch |
 | Reference-voice synthesis and speech-to-speech | Chatterbox Multilingual and Voice Conversion |
 | Transcription | whisper.cpp creates plain text and timed SRT |
 | Audio cleanup | FFmpeg reduces steady noise and low-frequency rumble |
@@ -45,6 +45,23 @@ Desktop configuration and examples are in the [OpenAI plugin packaging guide](ht
 For model calls that take more than a minute, raise the MCP tool timeout in the client. To configure a standalone Codex MCP entry, run `codex mcp add open-voice-workbench -- python3 "$PWD/run.py" mcp` and set `tool_timeout_sec = 1800` under `[mcp_servers.open-voice-workbench]` in Codex's config. Use either the plugin or the standalone entry in a session to avoid duplicate tools. Set model environment variables in the shell that launches the client or in that server's local MCP configuration. Neural tools can take substantially longer on CPU.
 
 ## Optional local engines
+
+### Bengali studio voices
+
+With `sherpa-onnx-offline-tts` and FFmpeg installed, run `python3 run.py setup-bengali` once. It downloads and verifies the two Bengali models and their attribution files. It uses `~/.cache/open-voice-workbench/bengali/` by default. Set `VOICE_BENGALI_MODELS` to use a different location.
+
+| Voice | Use |
+| --- | --- |
+| `bn_narrator` | Male studio narration |
+| `bn_storyteller` | Female studio narration |
+| `bn_orb` | Male character voice with short echoes and modulation inspired by Champak’s Orb |
+
+```sh
+python3 run.py call neural_text_to_speech '{"text":"অনেক বছর আগে এক ছোট্ট গ্রামে থাকত চম্পক।","voice":"bn_narrator"}'
+python3 run.py call neural_text_to_speech '{"text":"মানুষ শনাক্ত। প্রথম যোগাযোগ।","voice":"bn_orb"}'
+```
+
+Use Bengali script and spell out numbers and English words. The tool accepts `AI` and reads it as `এআই`. All three voices render 48 kHz, 24-bit WAVs locally after setup. The voices use the [SYSPIN male](https://huggingface.co/SYSPIN/vits_Bengali_Male) and [SYSPIN female](https://huggingface.co/SYSPIN/vits_Bengali_Female) models from SPIRE Lab at IISc Bengaluru, through the [male](https://huggingface.co/codebucketsolutions/bolo-syspin-bengali-male) and [female](https://huggingface.co/codebucketsolutions/bolo-syspin-bengali-female) ONNX exports. The model weights carry MIT terms and the training data carries CC BY 4.0 terms.
 
 ### Natural English narration with Kokoro
 
