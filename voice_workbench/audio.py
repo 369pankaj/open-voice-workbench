@@ -33,6 +33,7 @@ def run(command, *, speech=None, timeout=300):
 
 def settings():
     kokoro = kokoro_model()
+    studio = kokoro_model(studio=True)
     return {
         "espeak": shutil.which("espeak-ng") or shutil.which("espeak"),
         "ffmpeg": shutil.which("ffmpeg"),
@@ -41,6 +42,7 @@ def settings():
         "chatterbox_python": os.getenv("VOICE_CHATTERBOX_PYTHON"),
         "kokoro": shutil.which(kokoro_bin()),
         "kokoro_model": str(kokoro) if kokoro.is_dir() else None,
+        "kokoro_studio_model": str(studio) if (studio / "model.onnx").is_file() else None,
         "output_directory": str(output_root()),
     }
 
@@ -130,7 +132,20 @@ def speak(text, voice="en-us", rate=165, pitch=50):
         return result(audio=output)
 
 
-KOKORO_VOICES = {"af_heart": 3, "af_bella": 2, "am_adam": 11, "am_michael": 16}
+KOKORO_VOICES = {
+    "af_heart": 3, "af_bella": 2, "am_adam": 11, "am_michael": 16,
+    "puck_studio": 18, "bella_studio": 2,
+}
+KOKORO_STUDIO_FILTERS = {
+    "puck_studio": (
+        "highpass=f=72,equalizer=f=195:t=q:w=0.9:g=-1.3,"
+        "equalizer=f=1850:t=q:w=0.85:g=2.2,highshelf=f=4700:t=q:w=0.7:g=-5.5,lowpass=f=9600"
+    ),
+    "bella_studio": (
+        "highpass=f=82,equalizer=f=235:t=q:w=0.9:g=-2.0,"
+        "equalizer=f=1700:t=q:w=0.85:g=2.5,highshelf=f=4200:t=q:w=0.7:g=-8.5,lowpass=f=8750"
+    ),
+}
 
 
 def kokoro_bin():
@@ -138,30 +153,50 @@ def kokoro_bin():
             or "sherpa-onnx-offline-tts")
 
 
-def kokoro_model():
-    return Path(os.getenv("VOICE_KOKORO_MODEL", cache_root() / "kokoro" / "model")).expanduser().resolve()
+def kokoro_model(*, studio=False):
+    base = cache_root() / "kokoro"
+    regular = Path(os.getenv("VOICE_KOKORO_MODEL", base / "model")).expanduser()
+    if not studio:
+        return regular.resolve()
+    default = regular if (regular / "model.onnx").is_file() else base / "kokoro-multi-lang-v1_0"
+    return Path(os.getenv("VOICE_KOKORO_STUDIO_MODEL", default)).expanduser().resolve()
 
 
-def kokoro_speech(text, voice="am_michael", speed=1):
+def kokoro_speech(text, voice="am_michael", speed=None):
     text = text.strip()
     if not text:
         raise ValueError("Enter text to synthesize.")
     binary = executable(kokoro_bin())
-    model = kokoro_model()
-    files = {"model": model / "model.int8.onnx", "voices": model / "voices.bin",
+    filters = KOKORO_STUDIO_FILTERS.get(voice)
+    model = kokoro_model(studio=filters is not None)
+    weights = model / "model.onnx"
+    quantized = model / "model.int8.onnx"
+    if filters is None and quantized.is_file():
+        weights = quantized
+    if filters and not weights.is_file():
+        raise ValueError("The studio voices require the full-precision Kokoro v1.0 model.onnx. "
+                         f"Set VOICE_KOKORO_STUDIO_MODEL to its directory. Checked {model}.")
+    files = {"model": weights, "voices": model / "voices.bin",
              "tokens": model / "tokens.txt", "lexicon": model / "lexicon-us-en.txt"}
-    if not files["model"].is_file():
-        files["model"] = model / "model.onnx"
     if not all(path.is_file() for path in files.values()):
         raise ValueError(f"Kokoro v1.0 model files are missing in {model}. See the setup guide.")
+    if speed is None:
+        speed = 0.94 if filters else 1
     with job() as folder:
         output = folder / "kokoro.wav"
+        raw = folder / "unprocessed.wav" if filters else output
         run([binary, "--debug=false", "--num-threads=2",
              *(f"--kokoro-{key}={path}" for key, path in files.items()),
-             f"--sid={KOKORO_VOICES[voice]}", f"--speed={speed}", f"--output-filename={output}",
+             f"--sid={KOKORO_VOICES[voice]}", f"--speed={speed}", f"--output-filename={raw}",
              "--", text])
-        if not output.is_file() or output.stat().st_size <= 44:
+        if not raw.is_file() or raw.stat().st_size <= 44:
             raise ValueError("Kokoro did not produce speech for this text.")
+        if filters:
+            ffmpeg(*media(raw), "-af",
+                   f"{filters},acompressor=threshold=0.12:ratio=1.5:attack=16:release=105:makeup=1.06,"
+                   "alimiter=limit=0.84:level=0:latency=1",
+                   "-ar", 48000, "-c:a", "pcm_s24le", output)
+            raw.unlink()
         return result(audio=output)
 
 

@@ -48,7 +48,7 @@ For model calls that take more than a minute, raise the MCP tool timeout in the 
 
 ### Natural English narration with Kokoro
 
-Download a `sherpa-onnx-offline-tts` build for your platform and the [Kokoro v1.0 model bundle](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html). Use release 2.0.3 or compatible. On ARM64 Termux, choose the [Android aarch64 Termux shared build](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.3). The quantized Kokoro v1.0 bundle contains the English pronunciation lexicon and all four Workbench voices. Keep the runtime's shared libraries beside the executable as distributed.
+Download a `sherpa-onnx-offline-tts` build for your platform and the [Kokoro v1.0 model bundle](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html). Use release 2.0.3 or compatible. On ARM64 Termux, choose the [Android aarch64 Termux shared build](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.3). Keep the runtime's shared libraries beside the executable as distributed.
 
 Workbench checks for the executable on PATH and for a cached copy under `~/.cache/open-voice-workbench/kokoro/runtime/bin/`. It looks for model files under `~/.cache/open-voice-workbench/kokoro/model/`. Both paths respect `XDG_CACHE_HOME`. To use extracted folders in other locations, set the environment variables below.
 
@@ -58,7 +58,18 @@ export VOICE_KOKORO_MODEL=/absolute/path/to/kokoro-int8-multi-lang-v1_0
 python3 run.py call neural_text_to_speech '{"text":"At midnight, the sky turned crimson.","voice":"am_michael","speed":0.95}'
 ```
 
-Choose from `am_michael`, `am_adam`, `af_heart`, and `af_bella`. The neural tool runs offline after setup and reports a setup error if its runtime or model is missing.
+The standard voices are `am_michael`, `am_adam`, `af_heart`, and `af_bella`. The neural tool runs offline after setup and reports a setup error if its runtime or model is missing.
+
+#### Puck Studio and Bella Studio
+
+Select `puck_studio` for a lighter male narrator or `bella_studio` for a brighter female narrator with softened treble. Both profiles use the full-precision bundle, voice-specific EQ, gentle compression, and 48 kHz, 24-bit WAV output.
+
+Download the full-precision `kokoro-multi-lang-v1_0.tar.bz2` from the Kokoro v1.0 bundle page. Extract it to `~/.cache/open-voice-workbench/kokoro/` or set `VOICE_KOKORO_STUDIO_MODEL` to the extracted directory containing `model.onnx`. Install FFmpeg for the voice processing.
+
+```sh
+python3 run.py call neural_text_to_speech '{"text":"At midnight, the sky turned crimson.","voice":"puck_studio"}'
+python3 run.py call neural_text_to_speech '{"text":"At midnight, the sky turned crimson.","voice":"bella_studio"}'
+```
 
 ### Transcription with whisper.cpp
 
