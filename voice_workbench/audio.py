@@ -32,19 +32,26 @@ def run(command, *, speech=None, timeout=300):
 
 
 def settings():
+    kokoro = kokoro_model()
     return {
         "espeak": shutil.which("espeak-ng") or shutil.which("espeak"),
         "ffmpeg": shutil.which("ffmpeg"),
         "whisper": shutil.which(whisper_bin()),
         "whisper_model": whisper_model(),
         "chatterbox_python": os.getenv("VOICE_CHATTERBOX_PYTHON"),
+        "kokoro": shutil.which(kokoro_bin()),
+        "kokoro_model": str(kokoro) if kokoro.is_dir() else None,
         "output_directory": str(output_root()),
     }
 
 
-def cached(name):
+def cache_root():
     root = Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache")).expanduser()
-    path = root / "open-voice-workbench" / name
+    return root / "open-voice-workbench"
+
+
+def cached(name):
+    path = cache_root() / name
     return str(path.resolve()) if path.is_file() else None
 
 
@@ -120,6 +127,41 @@ def speak(text, voice="en-us", rate=165, pitch=50):
     with job() as folder:
         output = folder / "speech.wav"
         render_speech(output, text, voice, rate, pitch)
+        return result(audio=output)
+
+
+KOKORO_VOICES = {"af_heart": 3, "af_bella": 2, "am_adam": 11, "am_michael": 16}
+
+
+def kokoro_bin():
+    return (os.getenv("VOICE_SHERPA_TTS_BIN") or cached("kokoro/runtime/bin/sherpa-onnx-offline-tts")
+            or "sherpa-onnx-offline-tts")
+
+
+def kokoro_model():
+    return Path(os.getenv("VOICE_KOKORO_MODEL", cache_root() / "kokoro" / "model")).expanduser().resolve()
+
+
+def kokoro_speech(text, voice="am_michael", speed=1):
+    text = text.strip()
+    if not text:
+        raise ValueError("Enter text to synthesize.")
+    binary = executable(kokoro_bin())
+    model = kokoro_model()
+    files = {"model": model / "model.int8.onnx", "voices": model / "voices.bin",
+             "tokens": model / "tokens.txt", "lexicon": model / "lexicon-us-en.txt"}
+    if not files["model"].is_file():
+        files["model"] = model / "model.onnx"
+    if not all(path.is_file() for path in files.values()):
+        raise ValueError(f"Kokoro v1.0 model files are missing in {model}. See the setup guide.")
+    with job() as folder:
+        output = folder / "kokoro.wav"
+        run([binary, "--debug=false", "--num-threads=2",
+             *(f"--kokoro-{key}={path}" for key, path in files.items()),
+             f"--sid={KOKORO_VOICES[voice]}", f"--speed={speed}", f"--output-filename={output}",
+             "--", text])
+        if not output.is_file() or output.stat().st_size <= 44:
+            raise ValueError("Kokoro did not produce speech for this text.")
         return result(audio=output)
 
 

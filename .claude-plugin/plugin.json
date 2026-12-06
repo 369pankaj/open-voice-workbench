@@ -1,6 +1,6 @@
 {
   "name": "open-voice-workbench",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Generate, transcribe, dub, and clean up audio with local engines.",
   "license": "MIT"
 }

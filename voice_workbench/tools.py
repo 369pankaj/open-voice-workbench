@@ -49,6 +49,13 @@ TOOLS = {
                            "text": string("Text to speak.", 12000),
                            **SPEECH_CONTROLS,
                        }, ("text",)), audio.speak),
+    "neural_text_to_speech": ("Render English speech offline with Kokoro neural voices.",
+                              obj({
+                                  "text": string("English text to speak.", 4000),
+                                  "voice": {"type": "string", "enum": list(audio.KOKORO_VOICES),
+                                            "default": "am_michael"},
+                                  "speed": number("Speech speed multiplier.", 0.5, 2, 1),
+                              }, ("text",)), audio.kokoro_speech),
     "preview_voices": ("Compare up to five voice, rate and pitch profiles using the same line.",
                        obj({
                            "text": string("Sample line for the preview.", 1000),

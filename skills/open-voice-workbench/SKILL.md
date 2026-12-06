@@ -7,7 +7,7 @@ description: Use local tools to synthesize speech, preview voices, clone or conv
 
 Use `audio_status` if you need to check which engines are configured. Use absolute paths for user inputs and return the generated output paths so the user can open them.
 
-- For narration, choose an eSpeak language and pass the actual script to `text_to_speech`. Use `preview_voices` to compare combinations of voice variant, pitch, and speed.
+- For natural English narration, use `neural_text_to_speech` with an installed Kokoro model. Audition `am_michael`, `am_adam`, `af_heart`, or `af_bella` on the user's script before a final mix. For basic synthetic speech, choose an eSpeak language and use `text_to_speech`. Use `preview_voices` to compare eSpeak variants, pitch, and speed.
 - For neural voice cloning or conversion, use a reference the speaker has authorized and pass `authorized: true` only when permission is established. These tools need Chatterbox and cached weights.
 - For transcription, use `transcribe_audio` to obtain a text file and SRT. For dubbing, translate or write the replacement dialogue and pass its ordered, non-overlapping cues to `dub_audio`. If the user has a separate background stem, pass its path as well.
 - Use `clean_audio` for hiss and rumble and `sound_effect` for one of the supported presets.

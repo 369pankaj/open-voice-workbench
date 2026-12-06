@@ -4,7 +4,7 @@ Open Voice Workbench is a free, MIT-licensed audio toolkit for Codex, Claude Cod
 
 | Workflow | Local implementation |
 | --- | --- |
-| Narration and voice previews | eSpeak NG voices with adjustable rate and pitch |
+| Narration and voice previews | Offline Kokoro neural voices for English, plus eSpeak NG with adjustable rate and pitch |
 | Reference-voice synthesis and speech-to-speech | Chatterbox Multilingual and Voice Conversion |
 | Transcription | whisper.cpp creates plain text and timed SRT |
 | Audio cleanup | FFmpeg reduces steady noise and low-frequency rumble |
@@ -46,6 +46,20 @@ For model calls that take more than a minute, raise the MCP tool timeout in the 
 
 ## Optional local engines
 
+### Natural English narration with Kokoro
+
+Download a `sherpa-onnx-offline-tts` build for your platform and the [Kokoro v1.0 model bundle](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html). Use release 2.0.3 or compatible. On ARM64 Termux, choose the [Android aarch64 Termux shared build](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.3). The quantized Kokoro v1.0 bundle contains the English pronunciation lexicon and all four Workbench voices. Keep the runtime's shared libraries beside the executable as distributed.
+
+Workbench checks for the executable on PATH and for a cached copy under `~/.cache/open-voice-workbench/kokoro/runtime/bin/`. It looks for model files under `~/.cache/open-voice-workbench/kokoro/model/`. Both paths respect `XDG_CACHE_HOME`. To use extracted folders in other locations, set the environment variables below.
+
+```sh
+export VOICE_SHERPA_TTS_BIN=/absolute/path/to/sherpa-onnx-offline-tts
+export VOICE_KOKORO_MODEL=/absolute/path/to/kokoro-int8-multi-lang-v1_0
+python3 run.py call neural_text_to_speech '{"text":"At midnight, the sky turned crimson.","voice":"am_michael","speed":0.95}'
+```
+
+Choose from `am_michael`, `am_adam`, `af_heart`, and `af_bella`. The neural tool runs offline after setup and reports a setup error if its runtime or model is missing.
+
 ### Transcription with whisper.cpp
 
 Build or install `whisper-cli` and download a compatible model using the [whisper.cpp instructions](https://github.com/ggml-org/whisper.cpp#quick-start). Choose a multilingual model if you need languages other than English.
@@ -76,7 +90,7 @@ The setup commands above fetch the weights. The worker uses the cached weights o
 
 ## Design reference
 
-[Reverse Engineer Anything](https://github.com/morluto/rea) v7.0.0 inspected the [public ElevenLabs OpenAPI document](https://api.elevenlabs.io/openapi.json) offline. The inventory found 583 declared operations in the inspected snapshot. The speech, voice preview, voice enrollment, audio conversion, transcription, dubbing, isolation, and sound generation declarations provided the workflow map. The MCP schemas and engine implementations in this repository were written independently. The repository license covers this project's code. eSpeak NG, FFmpeg, whisper.cpp, Chatterbox, and downloaded weights retain their upstream terms.
+[Reverse Engineer Anything](https://github.com/morluto/rea) v7.0.0 inspected the [public ElevenLabs OpenAPI document](https://api.elevenlabs.io/openapi.json) offline. The inventory found 583 declared operations in the inspected snapshot. The speech, voice preview, voice enrollment, audio conversion, transcription, dubbing, isolation, and sound generation declarations provided the workflow map. The MCP schemas and engine implementations in this repository were written independently. The repository license covers this project's code. eSpeak NG, FFmpeg, whisper.cpp, Chatterbox, sherpa-onnx, and downloaded model weights retain their upstream terms.
 
 ```sh
 curl -fL https://api.elevenlabs.io/openapi.json -o /tmp/elevenlabs-openapi.json
